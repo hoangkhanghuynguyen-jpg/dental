@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nhận diện sâu răng — AI Scanner</title>
+<style>
+  :root, [data-theme="light"]{
+    --bg: #f4f7f5;
+    --panel: #ffffff;
+    --panel-line: #dde5e1;
+    --ink: #142420;
+    --ink-dim: #5f7269;
+    --accent: #17a874;
+    --accent-dim: #e3f6ec;
+    --info: #1b90b8;
+    --warn: #e5493c;
+    --video-bg: #0f1a17;
+    --bg-glow: #e7f2ec;
+    --mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+    --sans: "Inter", -apple-system, "Segoe UI", sans-serif;
+  }
+  [data-theme="dark"]{
+    --bg: #0e1614;
+    --panel: #12211d;
+    --panel-line: #234139;
+    --ink: #eaf3ef;
+    --ink-dim: #9fb8b0;
+    --accent: #3ddc97;
+    --accent-dim: #21382f;
+    --info: #5fc9e8;
+    --warn: #ff6b5e;
+    --video-bg: #081210;
+    --bg-glow: #16261f;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(circle at 15% 0%, var(--bg-glow) 0%, transparent 45%),
+      var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 16px 60px;
+    transition:background-color .2s ease, color .2s ease;
+  }
+
+  header{
+    width:100%;
+    max-width:1200px;
+    margin-bottom:22px;
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:16px;
+  }
+  .header-text{ flex:1; }
+
+  .theme-toggle{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    border-radius:999px;
+    padding:4px;
+    flex-shrink:0;
+  }
+  .theme-toggle button{
+    border:none;
+    background:transparent;
+    color:var(--ink-dim);
+    font-family:var(--sans);
+    font-size:12.5px;
+    font-weight:600;
+    padding:7px 14px;
+    border-radius:999px;
+    cursor:pointer;
+    transition:background-color .15s ease, color .15s ease;
+  }
+  .theme-toggle button.active{
+    background:var(--accent);
+    color:#ffffff;
+  }
+  [data-theme="dark"] .theme-toggle button.active{ color:#07110d; }
+
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--accent);
+    margin:0 0 8px;
+  }
+  h1{
+    font-size:clamp(22px,4vw,30px);
+    margin:0;
+    font-weight:650;
+    letter-spacing:-0.01em;
+  }
+
+  .layout{
+    width:100%;
+    max-width:1200px;
+    display:grid;
+    grid-template-columns:1.8fr 1fr;
+    gap:16px;
+    align-items:start;
+  }
+  @media (max-width: 760px){
+    .layout{ grid-template-columns:1fr; }
+    header{ flex-wrap:wrap; }
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    border-radius:14px;
+    padding:18px;
+  }
+
+  .main-panel{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .display-wrap{
+    position:relative;
+    width:100%;
+    aspect-ratio:4/3;
+    background:var(--video-bg);
+    border-radius:10px;
+    overflow:hidden;
+    border:1px solid var(--panel-line);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  video, img#uploadedImage, canvas#overlay{
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    object-fit:contain;
+  }
+  canvas#overlay{ pointer-events:none; z-index:5; }
+  img#uploadedImage{ z-index:2; display:none; }
+
+  .placeholder{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:10px;
+    color:var(--ink-dim);
+    font-size:13.5px;
+    text-align:center;
+    padding:24px;
+    z-index:3;
+  }
+
+  .controls{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+  button.action-btn{
+    font-family:var(--sans);
+    font-size:14px;
+    font-weight:600;
+    padding:10px 18px;
+    border-radius:8px;
+    border:1px solid var(--accent);
+    background:var(--accent);
+    color:#07110d;
+    cursor:pointer;
+    transition:opacity .15s ease;
+  }
+  button.action-btn:hover{ opacity:.88; }
+  button.action-btn:disabled{
+    opacity:.35;
+    cursor:not-allowed;
+  }
+  button.secondary{
+    background:transparent;
+    color:var(--ink);
+    border:1px solid var(--panel-line);
+  }
+  .file-input-wrapper{
+    position:relative;
+    display:inline-block;
+  }
+  .file-input-wrapper input[type="file"]{
+    position:absolute;
+    inset:0;
+    opacity:0;
+    cursor:pointer;
+    width:100%;
+    height:100%;
+  }
+
+  .status{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--ink-dim);
+    display:flex;
+    align-items:center;
+    gap:7px;
+    margin-left:auto;
+  }
+  .dot{
+    width:7px;height:7px;border-radius:50%;
+    background:var(--ink-dim);
+  }
+  .dot.live{ 
+    background:var(--accent); 
+    box-shadow:0 0 0 3px var(--accent-dim); 
+    animation:pulse 1.6s ease-in-out infinite; 
+  }
+  @keyframes pulse{
+    0%,100%{ box-shadow:0 0 0 3px var(--accent-dim); }
+    50%{ box-shadow:0 0 0 6px var(--accent-dim); }
+  }
+
+  .results-col{
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .results-panel h2{
+    font-family:var(--mono);
+    font-size:11.5px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--ink-dim);
+    margin:0 0 14px;
+    font-weight:600;
+  }
+  .results-panel{ flex:1; }
+
+  .finding{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:9px 12px;
+    border-radius:8px;
+    background:var(--accent-dim);
+    margin-bottom:6px;
+    font-size:13.5px;
+    animation:slideIn .25s ease;
+  }
+  @keyframes slideIn{
+    from{ opacity:0; transform:translateY(-4px); }
+    to{ opacity:1; transform:translateY(0); }
+  }
+  .finding .name{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-weight:600;
+  }
+  .finding .name::before{
+    content:"";
+    width:8px;height:8px;
+    border-radius:2px;
+    background:var(--warn);
+    display:inline-block;
+    flex-shrink:0;
+  }
+  .finding .conf{
+    font-family:var(--mono);
+    color:var(--ink-dim);
+    font-size:12px;
+    flex-shrink:0;
+    margin-left:10px;
+  }
+  .empty-note{
+    color:var(--ink-dim);
+    font-size:13px;
+    font-family:var(--mono);
+    margin:0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-text">
+    <p class="eyebrow">Demo · Đồ án Nghiên cứu Khoa học</p>
+    <h1>Hệ thống nhận diện tổn thương răng qua AI</h1>
+  </div>
+  <div class="theme-toggle">
+    <button id="lightBtn" class="active">Sáng</button>
+    <button id="darkBtn">Tối</button>
+  </div>
+</header>
+
+<div class="layout">
+
+  <div class="panel main-panel">
+    <div class="display-wrap" id="displayWrap">
+      <video id="video" autoplay playsinline muted></video>
+      <img id="uploadedImage" alt="Ảnh tải lên" />
+      <canvas id="overlay"></canvas>
+      <div class="placeholder" id="placeholder">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+          <path d="M23 19v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          <path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/>
+          <path d="M1 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>
+        </svg>
+        <span>Bật camera trực tiếp hoặc chọn ảnh để AI phân tích</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="action-btn" id="startBtn">Mở camera</button>
+      <button class="action-btn secondary" id="stopBtn" disabled>Tắt camera</button>
+      
+      <div class="file-input-wrapper">
+        <button class="action-btn secondary" id="uploadBtn">Tải ảnh lên</button>
+        <input type="file" id="imageInput" accept="image/*" />
+      </div>
+
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Chưa kết nối</span></div>
+    </div>
+  </div>
+
+  <div class="results-col">
+    <div class="panel results-panel">
+      <h2>Kết quả nhận diện</h2>
+      <div id="findingsList">
+        <p class="empty-note">— chưa có dữ liệu —</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let isRunning = false;
+
+// Theme toggle
+const lightBtn = document.getElementById('lightBtn');
+const darkBtn = document.getElementById('darkBtn');
+lightBtn.addEventListener('click', () => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  lightBtn.classList.add('active');
+  darkBtn.classList.remove('active');
+});
+darkBtn.addEventListener('click', () => {
+  document.documentElement.setAttribute('data-theme', 'dark');
+  darkBtn.classList.add('active');
+  lightBtn.classList.remove('active');
+});
+
+// UI Elements
+const video = document.getElementById('video');
+const uploadedImage = document.getElementById('uploadedImage');
+const overlayCanvas = document.getElementById('overlay');
+const overlayCtx = overlayCanvas.getContext('2d');
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const imageInput = document.getElementById('imageInput');
+const placeholder = document.getElementById('placeholder');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+
+// 1. Chức năng Camera Real-time
+startBtn.addEventListener('click', async () => {
+  if (isRunning) return;
+  try {
+    uploadedImage.style.display = 'none';
+    video.style.display = 'block';
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    video.srcObject = stream;
+    
+    video.onloadedmetadata = () => {
+      overlayCanvas.width = video.videoWidth;
+      overlayCanvas.height = video.videoHeight;
+    };
+
+    placeholder.style.display = 'none';
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    statusDot.classList.add('live');
+    statusText.innerText = 'Camera đang quét';
+
+    isRunning = true;
+    processNextFrame();
+  } catch (err) {
+    alert("Không thể mở camera: " + err.message);
+  }
+});
+
+stopBtn.addEventListener('click', () => {
+  stopCamera();
+});
+
+function stopCamera() {
+  if (!isRunning) return;
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+  }
+  overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  placeholder.style.display = 'flex';
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  statusDot.classList.remove('live');
+  statusText.innerText = 'Chưa kết nối';
+  isRunning = false;
+}
+
+// Vòng lặp camera tuần tự (chờ server phản hồi để tránh tràn RAM)
+async function processNextFrame() {
+  if (!isRunning) return;
+  
+  const tempCanvas = document.createElement('canvas');
+  tempCanvas.width = 320;
+  tempCanvas.height = 240;
+  const tempCtx = tempCanvas.getContext('2d');
+  tempCtx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+  
+  const base64Image = tempCanvas.toDataURL('image/jpeg', 0.7);
+  await sendToAPI(base64Image, overlayCanvas.width, overlayCanvas.height);
+  
+  if (isRunning) {
+    setTimeout(processNextFrame, 1200);
+  }
+}
+
+// 2. Chức năng Tải ảnh lên (Upload file)
+imageInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  if (isRunning) {
+    stopCamera();
+  }
+
+  const reader = new FileReader();
+  reader.onload = async (event) => {
+    const dataUrl = event.target.result;
+    
+    uploadedImage.onload = async () => {
+      overlayCanvas.width = uploadedImage.naturalWidth;
+      overlayCanvas.height = uploadedImage.naturalHeight;
+      
+      placeholder.style.display = 'none';
+      video.style.display = 'none';
+      uploadedImage.style.display = 'block';
+      statusText.innerText = 'Đang phân tích ảnh...';
+
+      await sendToAPI(dataUrl, overlayCanvas.width, overlayCanvas.height);
+      statusText.innerText = 'Hoàn tất phân tích';
+    };
+    
+    uploadedImage.src = dataUrl;
+  };
+  reader.readAsDataURL(file);
+});
+
+// Hàm gửi ảnh qua API chung
+async function sendToAPI(base64Image, targetWidth, targetHeight) {
+  try {
+    const response = await fetch('/api/detect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: base64Image })
+    });
+
+    if (!response.ok) return;
+
+    const data = await response.json();
+    drawDetections(data.detections, overlayCtx, targetWidth, targetHeight);
+    updateFindings(data.detections);
+  } catch (err) {
+    console.log("Đang chờ backend xử lý...");
+  }
+}
+
+// Vẽ bounding box
+function drawDetections(detections, ctx, width, height) {
+  ctx.clearRect(0, 0, width, height);
+  if (!detections || detections.length === 0) return;
+
+  detections.forEach(det => {
+    const [x, y, w, h] = det.bbox;
+    const label = `${det.label} ${(det.confidence * 100).toFixed(0)}%`;
+
+    let color = "#e5493c"; 
+    if (det.label.includes("chom")) color = "#ffa502";
+    if (det.label.includes("cao")) color = "#17a874";
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, Math.round(width / 300));
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = color;
+    const fontSize = Math.max(12, Math.round(width / 40));
+    ctx.font = `bold ${fontSize}px var(--sans)`;
+    const textWidth = ctx.measureText(label).width;
+    ctx.fillRect(x, y > fontSize + 8 ? y - (fontSize + 8) : 0, textWidth + 8, fontSize + 8);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(label, x + 4, y > fontSize + 8 ? y - 4 : fontSize + 2);
+  });
+}
+
+// Cập nhật bảng kết quả bên phải
+function updateFindings(detections) {
+  const list = document.getElementById('findingsList');
+  if (!detections || detections.length === 0) {
+    list.innerHTML = '<p class="empty-note">— không phát hiện bất thường —</p>';
+    return;
+  }
+  list.innerHTML = '';
+  detections.forEach(det => {
+    list.innerHTML += `
+      <div class="finding">
+        <span class="name">${det.label}</span>
+        <span class="conf">${(det.confidence * 100).toFixed(0)}%</span>
+      </div>`;
+  });
+}
+</script>
+
+</body>
+</html>
